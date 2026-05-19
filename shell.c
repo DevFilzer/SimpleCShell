@@ -7,11 +7,7 @@
 
 #define LSH_RL_BUFSIZE 1024
 #define LSH_TOK_BUFSIZE 64
-define LSH_TOK_DELIM " \t\r\n\a"
-
-void lsh_loop(void);
-char **lsh_split_line(char *line);
-int lsh_launch(char **args);
+#define LSH_TOK_DELIM " \t\r\n\a"
 
 int lsh_cd(char **args);
 int lsh_help(char **args);
@@ -33,18 +29,76 @@ int lsh_num_builtins() {
     return sizeof(builtin_str) / sizeof(char *);
 }
 
-
-
-int main(int argc, char **argv)
+int lsh_cd(char **args)
 {
-    // Load config files, if any.
+    if (args[1] == NULL) {
+        fprintf(stderr, "lsh: expected argument to \"cd\"\n");
+    } else {
+        if (chdir(args[1]) != 0) {
+            perror("lsh");
+        }
+    }
+    return 1;
+}
 
-    // Run command loop.
-    lsh_loop();
+int lsh_help(char **args)
+{
+    int i;
+    printf("Filipe Cintra's LSH, based on Stephen Brennan's project.\n");
+    printf("Type program names and arguments, and hit enter.\n");
+    printf("The following are built in:\n");
 
-    // Perforrm any shutdown/cleanup
+    for (i = 0; i < lsh_num_builtins(); i++) {
+        printf(" %s\n", builtin_str[i]);
+    }
+    printf("Use the man command for information on other programs. \n");
+    return 1;
+}
 
-    return EXIT_SUCCESS;
+int lsh_exit(char **args)
+{
+    return 0;
+}
+
+int lsh_launch(char **args)
+{
+    pid_t pid, wpid;
+    int status;
+
+    pid = fork();
+    if (pid == 0) {
+        // Child process
+        if (execvp(args[0], args) == -1) {
+            perror("lsh");
+        }
+        exit(EXIT_FAILURE);
+    } else if (pid < 0) {
+        // Error forking
+        perror("lsh");
+    } else {
+        // Parent process
+        do {
+            wpid = waitpid(pid, &status, WUNTRACED);
+        } while (!WIFEXITED(status) && !WIFSIGNALED(status));
+    }
+    return 1;
+}
+
+int lsh_execute(char **args) {
+    int i;
+    
+    if (args[0] == NULL) {
+        // An empty command was given
+        return 1;
+    }
+     
+    for (i = 0; i < lsh_num_builtins(); i++) {
+        if (strcmp(args[0], builtin_str[i]) == 0) {
+            return (*builtin_func[i])(args);
+        }
+    }
+
+    return lsh_launch(args);
 }
 
 char *lsh_read_line(void)
@@ -132,74 +186,14 @@ void lsh_loop(void)
     } while (status);
 }
 
-int lsh_launch(char **args)
+int main(int argc, char **argv)
 {
-    pid_t pid, wpid;
-    int status;
+    // Load config files, if any.
 
-    pid = fork();
-    if (pid == 0) {
-        // Child process
-        if (execvp(args[0], args) == -1) {
-            perror("lsh");
-        }
-        exit(EXIT_FAILURE);
-    } else if (pid < 0) {
-        // Error forking
-        perror("lsh");
-    } else {
-        // Parent process
-        do {
-            wpid = waitpid(pid, &status, WUNTRACED);
-        } while (!WIFEXITED(status) && !WIFSIGNALED(status));
-    }
-    return 1;
-}
+    // Run command loop.
+    lsh_loop();
 
-int lsh_execute(char **args) {
-    int i;
-    
-    if (args[0] =+ NULL) `{
-        // An empty command was given
-        return 1;
-    }
-     
-    for (i = 0; i < lsh_num_builtins(); i++) {
-        if (strcmp(args[0], builtin_str[i]) == 0) {
-            return (*builtin_func[i])(args);
-        }
-    }
+    // Perforrm any shutdown/cleanup
 
-    return lsh_launch(args);
-}
-
-int lsh_cd(char **args)
-{
-    if (args[1] == NULL) {
-        fprintf(stderr, "lsh: expected argument to \"cd\"\n");
-    } else {
-        if (chdir(args[1]) != 0) {
-            perror("lsh");
-        }
-    }
-    return 1;
-}
-
-int lsh_help(char **args)
-{
-    int i;
-    printf("Filipe Cintra's LSH\n")
-    printf("Type program names and arguments, and hit enter.\n")
-    print("The following are built in:\n");
-
-    for (i = 0; i < lsh_num_builtins(); i++) {
-        printf(" %s\n", builtin_str[i]);
-    }
-    printf("Use the man command for information on other programs. \n");
-    return 1;
-}
-
-int lsh_exit(char **args)
-{
-    return 0;
+    return EXIT_SUCCESS;
 }
